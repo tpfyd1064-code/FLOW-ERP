@@ -1,4 +1,4 @@
-// Development-only, loopback-only API relay. Credentials never reach React.
+// Shared API relay. Local Vite is loopback-only; hosted callers must supply an authorization guard.
 const ACTIONS = new Set(['items.list', 'items.create', 'items.update', 'items.delete', 'inventory.snapshot', 'movements.create','partners.create','partners.update','partners.delete','orders.create','orders.receive','orders.cancel','bom.create','bom.update','bom.delete','production.create','items.archive','items.restore','bom.archive','bom.restore','bom.revise','catalog.search','items.import','settings.get','settings.save','partners.status','public.industries','public.pps']);
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const LOCAL_IP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
@@ -11,7 +11,7 @@ function send(res, status, result) {
 function fail(res, status, message) {
   send(res, status, {success: false, message});
 }
-export function erpMiddleware(env, fetcher = globalThis.fetch) {
+export function erpMiddleware(env, fetcher = globalThis.fetch, authorize = null) {
   const token = env.ERP_API_TOKEN;
   let url;
   try {
@@ -22,19 +22,24 @@ export function erpMiddleware(env, fetcher = globalThis.fetch) {
   } catch {}
   return async (req, res) => {
     const host = req.headers.host || '';
-    if (!LOCAL_IP.has(req.socket.remoteAddress) || !LOCAL_HOST.test(host) ||
-        (req.headers.origin && req.headers.origin !== 'http://' + host)) {
-      return fail(res, 403, '로컬 개발 환경에서만 사용할 수 있습니다.');
+    if (authorize ? !authorize(req) : (!LOCAL_IP.has(req.socket.remoteAddress) || !LOCAL_HOST.test(host) ||
+        (req.headers.origin && req.headers.origin !== 'http://' + host))) {
+      return authorize ? fail(res, 401, '관리자 로그인 후 이용하세요.') : fail(res, 403, '로컬 개발 환경에서만 사용할 수 있습니다.');
     }
     if (req.method !== 'POST') return fail(res, 405, 'POST 요청만 허용됩니다.');
     if (!/^application\/json(?:;|$)/i.test(req.headers['content-type'] || '')) {
       return fail(res, 415, 'JSON 요청만 허용됩니다.');
     }
     if (!url || !token || token.length < 32) {
-      return fail(res, 503, '.env.local의 GAS_API_URL 및 ERP_API_TOKEN을 확인하세요. URL은 /exec로 끝나야 합니다.');
+      return fail(res, 503, '서버 환경변수 GAS_API_URL 및 ERP_API_TOKEN을 확인하세요. URL은 /exec로 끝나야 합니다.');
     }
     let body;
     try {
+      if (req.body !== undefined) {
+        const raw = typeof req.body === 'string' ? req.body : Buffer.isBuffer(req.body) ? req.body.toString('utf8') : JSON.stringify(req.body);
+        if (Buffer.byteLength(raw) > 256 * 1024) return fail(res, 413, '요청이 너무 큽니다.');
+        body = JSON.parse(raw);
+      } else {
       const chunks = [];
       let length = 0;
       for await (const chunk of req) {
@@ -45,6 +50,7 @@ export function erpMiddleware(env, fetcher = globalThis.fetch) {
         chunks.push(chunk);
       }
       body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      }
     } catch {
       return fail(res, 400, '요청 형식을 확인하세요.');
     }

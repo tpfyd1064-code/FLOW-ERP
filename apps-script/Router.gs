@@ -1,4 +1,4 @@
-// FLOW ERP V6.0 — keep Code.gs, Database.gs, Catalog.gs and PublicAPI.gs unchanged.
+// FLOW ERP V8.0 — keep Code.gs, Database.gs, Catalog.gs and PublicAPI.gs unchanged.
 // Enable the advanced Google Sheets API service (identifier: Sheets).
 function setupErpToken() {
   const props = PropertiesService.getScriptProperties();
@@ -9,7 +9,7 @@ function setupErpToken() {
 }
 
 function doGet() {
-  return erpJson({success:true,message:"FLOW ERP API Server",version:"6.0"});
+  return erpJson({success:true,message:"FLOW ERP API Server",version:"8.0"});
 }
 
 function erpJson(result) {
@@ -614,15 +614,28 @@ function erpIndustries_(){
   if(!Array.isArray(list))throw Error("소진공 응답 형식 확인 필요");
   return list.filter(x=>x.indsLclsCd&&x.indsLclsNm).map(x=>({code:String(x.indsLclsCd),name:String(x.indsLclsNm)}));
 }
+// data.go.kr 15129417: 물품목록정보서비스 / 목록정보(일반검색) 품목 목록 조회.
+// Keep the operation property overridable for the approved service; never accept a caller URL.
 function erpPps_(d){
   const query=erpText_(d.query,"검색어",true,100),page=Math.max(1,Math.min(10000,Math.floor(Number(d.page)||1)));
-  // Exact operation must match the approved service in data.go.kr; no arbitrary URL.
-  const op=PropertiesService.getScriptProperties().getProperty("PPS_LIST_OPERATION");
-  if(!op||!/^get[A-Za-z0-9_]{1,80}$/.test(op))throw Error("조달청 승인 서비스의 품목 목록 오퍼레이션명을 PPS_LIST_OPERATION 속성에 설정하세요.");
-  const json=erpPublicJson_("PPS_API_KEY","https://apis.data.go.kr/1230000/ao/ThngListInfoService02/"+op,{type:"json",pageNo:page,numOfRows:25,krnPrdctNm:query});
-  const root=json.response||json;
-  if(!["00","0"].includes(String(root.header?.resultCode)))throw Error("조달청 품목 조회 실패 · 승인 서비스와 오퍼레이션명을 확인하세요.");
+  const op=PropertiesService.getScriptProperties().getProperty("PPS_LIST_OPERATION")||"getThngPrdnmLocplcAccotListInfoInfoPrdlstSearch02";
+  if(!/^get[A-Za-z0-9_]{1,80}$/.test(op))throw Error("조달청 품목 목록 오퍼레이션을 확인하세요.");
+  const params={type:"json",pageNo:page,numOfRows:25};
+  if(/^\d{8}$/.test(query))params.prdctIdntNo=query;
+  else if(/^\d{10}$/.test(query))params.dtilPrdctClsfcNo=query;
+  else params.krnPrdctNm=query;
+  const json=erpPublicJson_("PPS_API_KEY","https://apis.data.go.kr/1230000/ao/ThngListInfoService02/"+op,params);
+  const root=json.response||json,code=String(root.header?.resultCode);
+  if(code==="03")return {page,size:25,total:0,items:[]};
+  if(!["00","0"].includes(code))throw Error("조달청 품목 조회 실패 · 승인 서비스, 인증키 및 오퍼레이션을 확인하세요.");
   const list=root.body?.items?.item||root.body?.items||[];
   if(!Array.isArray(list)&&typeof list!=="object")throw Error("조달청 응답 형식 확인 필요");
-  return {page,size:25,total:Number(root.body?.totalCount)||0,items:(Array.isArray(list)?list:[list]).filter(x=>x.prdctIdntNo&&(x.krnPrdctNm||x.prdctClsfcNoNm)).map(x=>({id:"PPS-"+x.prdctIdntNo,name:String(x.krnPrdctNm||x.prdctClsfcNoNm),specification:"",barcode:"",unit:"개",dataSource:"PPS"}))};
+  const items=(Array.isArray(list)?list:[list]).filter(x=>x&&x.prdctIdntNo&&(x.krnPrdctNm||x.prdctClsfcNoNm))
+    .map(x=>({id:"PPS-"+String(x.prdctIdntNo),name:String(x.krnPrdctNm||x.prdctClsfcNoNm),specification:String(x.prdctIdntNoNm||"").slice(0,200),barcode:"",unit:"개",dataSource:"PPS"}));
+  return {page,size:25,total:Number(root.body?.totalCount)||items.length,items};
+}
+// Safe manual check: does not alter any spreadsheet or log an API key.
+function testPpsCatalog(){
+  const result=erpPps_({query:"사무용의자",page:1});
+  Logger.log("조달청 접속 성공 · 결과 "+result.total+"건 · 첫 페이지 "+result.items.length+"건");
 }

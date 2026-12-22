@@ -1,4 +1,4 @@
-// React sends business data only. The local development relay adds the token.
+// React sends business data only. The server relay adds the private token.
 async function request(action, data) {
   const response = await fetch('/api/erp', {
     method: 'POST',
@@ -6,9 +6,10 @@ async function request(action, data) {
     body: JSON.stringify({ action, data }),
     signal: AbortSignal.timeout(55000)
   });
+  if(response.status===401&&import.meta.env.PROD)window.dispatchEvent(new Event('flow-session-expired'));
   let result;
   try { result = await response.json(); }
-  catch { throw new Error('로컬 API 서버에 연결할 수 없습니다. Vite 서버를 재시작하세요.'); }
+  catch { throw new Error('API 서버에 연결할 수 없습니다. 개발 서버 또는 Vercel 배포 상태를 확인하세요.'); }
   if (!response.ok || !result.success) {
     throw new Error(result.message || 'API 요청 중 오류가 발생했습니다.');
   }

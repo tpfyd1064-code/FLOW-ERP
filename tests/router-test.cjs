@@ -20,13 +20,13 @@ function sheet(name) {
   };
 }
 let locked=false,atomicBatches=0, failBatch=false;
-let publicReply={};
+let publicReply={},publicUrl="";
 const context={
-  UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(publicReply)})},
+  UrlFetchApp:{fetch:url=>(publicUrl=url,{getResponseCode:()=>200,getContentText:()=>JSON.stringify(publicReply)})},
   Date,Number,String,Math,JSON,Error,isNaN,
   getDBSheet:sheet,getDatabase:()=>ss,
   SpreadsheetApp:{flush(){}},
-  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='PPS_LIST_OPERATION'?'getMockOperation':'mock-token'})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='PPS_LIST_OPERATION'?null:'mock-token'})},
   ContentService:{MimeType:{JSON:'json'},createTextOutput:t=>({setMimeType(){return this},getContent(){return t}})},
   LockService:{getScriptLock:()=>({waitLock(){assert(!locked);locked=true},releaseLock(){locked=false}})},
   Utilities:{formatDate:d=>d.toISOString().slice(0,10)},
@@ -215,4 +215,11 @@ publicReply={header:{resultCode:'00'},body:[{indsLclsCd:'I2',indsLclsNm:'음식'
 assert.deepEqual(call('public.industries',{}).data,[{code:'I2',name:'음식'}]);
 publicReply={response:{header:{resultCode:'00'},body:{totalCount:1,items:[{prdctIdntNo:'123',krnPrdctNm:'가상 조달 물품'}]}}};
 assert.equal(call('public.pps',{query:'물품'}).data.items[0].id,'PPS-123');
+assert.equal(new URL(publicUrl).pathname,'/1230000/ao/ThngListInfoService02/getThngPrdnmLocplcAccotListInfoInfoPrdlstSearch02');
+assert.equal(new URL(publicUrl).searchParams.get('krnPrdctNm'),'물품');
+call('public.pps',{query:'23657020',page:2});
+assert.equal(new URL(publicUrl).searchParams.get('prdctIdntNo'),'23657020');
+assert.equal(new URL(publicUrl).searchParams.get('pageNo'),'2');
+publicReply={response:{header:{resultCode:'03'},body:{}}};
+assert.equal(call('public.pps',{query:'없는품목'}).data.items.length,0);
 console.log('PASS: catalog pagination & leading zero, import atomicity/duplicate/failed batch, source, persisted settings, NTS/SBIZ/PPS mock mapping.');

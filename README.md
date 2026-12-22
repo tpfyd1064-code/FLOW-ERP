@@ -1,13 +1,20 @@
-# FLOW ERP V7.1 — 공공데이터 기반 범용 소상공인 재고관리
+# FLOW ERP V8.0 — 공공데이터 기반 범용 소상공인 재고관리
 
 React / Vite + 로컬 API 중계 + Google Apps Script + Google Sheets. 개인 PC 실습용이며 공개 다중 사용자 운영 서비스는 아닙니다.
+
+## V8.0 최종 배포
+- Vercel Functions: /api/erp 실제 업무 중계, /api/session 관리자 인증. 공개 사이트 기본 화면은 가상 실습입니다.
+- 실제 업무는 서명된 HttpOnly Secure SameSite 세션 인증 후만 이용합니다. 단일 관리자용 시연 버전입니다.
+- 조달청 물품목록정보서비스(15129417) 품목 목록 검색 및 품목코드/출처 등록. 사용자 제공 활용신청 화면에서 해당 서비스와 상세기능 승인 확인(실제 인증 호출은 미확인).
+- V8.0부터 Router.gs를 교체하고 기존 배포를 새 버전으로 업데이트해야 합니다. Google Sheets 스키마 변경 없음.
+- 세부 설치/환경변수/배포 절차는 docs/FLOW_ERP_V8_DEPLOYMENT.md 참고.
 
 ## 실행 (기존 프로젝트 사용자)
 
 1. 기존 폴더와 Google Sheets를 백업합니다.
 2. 기존 `.env.local`은 보존하고 ZIP의 `flow-erp` 내부 파일을 기존 `D:\report\FLOW_ERP\flow-erp` 폴더에 덮어씁니다. 이중 폴더를 만들지 마세요.
-3. GAS V6.0을 적용한 경우 **Apps Script 변경/재배포 불필요**. V7.1은 프런트엔드 업데이트입니다.
-4. GAS V5.1 이하라면 아래의 V6.0 서버 업그레이드를 먼저 완료합니다.
+3. GAS V6.0을 적용한 경우 V8.0 Router.gs 교체 및 새 버전 배포가 필요합니다(스키마 변경 없음). 상세 배포 문서 참고.
+4. GAS V5.1 이하라면 아래의 서버 업그레이드를 먼저 완료합니다.
 5. VS Code PowerShell에서 기존 개발 서버를 Ctrl+C로 종료한 다음 아래 명령을 순서대로 실행합니다.
 
 ```powershell
@@ -18,10 +25,10 @@ npm run dev
 
 브라우저 http://localhost:5173 에서 사용합니다. npm ci가 EUSAGE이면 현재 폴더에 package.json과 package-lock.json이 함께 있는지 확인합니다.
 
-### V5.1 이하 사용자용 GAS V6.0 서버 업그레이드
+### V5.1 이하 사용자용 GAS V8.0 서버 업그레이드
 - Apps Script 편집기에서 Router.gs 전체만 ZIP의 apps-script/Router.gs로 교체합니다. Code.gs, Database.gs, Catalog.gs, PublicAPI.gs 및 Script Properties는 기존 값을 유지합니다.
 - 기존 Advanced Sheets API 서비스가 있는지 확인한 뒤 setupArchiveColumns를 실행합니다. 빈 또는 동일한 헤더만 준비하는 함수입니다. 기존 데이터 충돌 오류는 임의로 지우지 말고 확인합니다.
-- testErpRouter 실행 로그를 확인합니다. 배포 > 배포 관리 > 기존 배포 편집 > 새 버전 > 배포. 기존 /exec URL을 유지합니다. GET 응답 version 6.0 확인.
+- testErpRouter 실행 로그를 확인합니다. 배포 > 배포 관리 > 기존 배포 편집 > 새 버전 > 배포. 기존 /exec URL을 유지합니다. GET 응답 version 8.0 확인.
 
 새 설치는 .env.example을 .env.local로 복사한 뒤 자신의 GAS_API_URL과 ERP_API_TOKEN을 로컬에서만 입력합니다. API 키는 Google Apps Script Script Properties에 유지합니다. 브라우저에 비밀값을 전달하지 않습니다. 이 ZIP에는 실제 키나 실제 데이터가 없습니다.
 
@@ -38,7 +45,7 @@ npm run dev
 - 부족 재고 보고서: 안전재고 부족량 및 추가 발주 권장량 계산. 자동 주문은 하지 않으며 보관 품목은 제외합니다.
 - 입출고 기간 조회: 시작일/종료일, 입출고 구분 및 품목별 검색. 조회 결과 전체 CSV 저장(UTF-8 BOM, 수식 실행 방지).
 - 긴 목록 페이지 분할, 모바일 메뉴 닫기, 수정/삭제 재확인 중 입력값 변경 시 확인 단계 초기화.
-- V6.0 GAS 서버 및 기존 시트 스키마에 추가 변경 없음. Vercel 서버리스 프록시와 실제 조달청 연동은 보류.
+- V6.0 GAS 서버 및 기존 시트 스키마에 추가 변경 없음. 당시 보류한 Vercel 서버리스 프록시와 조달청은 V8.0에서 구현.
 
 ## 기능
 - 품목·재고·입출고·발주·거래처·BOM 생산: V5.1 기능 및 이력 보존 정책 유지.
@@ -47,7 +54,7 @@ npm run dev
 - 거래처 관리 > 상태 조회: 저장된 사업자번호로 국세청 영업상태 조회 후 반영. 사업자번호 진위확인/대표자 확인은 아님.
 - 환경 설정: 사업장명, 메뉴 업종, 소진공 공공 업종 참고 코드·명 저장, 새로고침 유지. 음식점/제조에 BOM 메뉴 표시.
 - 수정·보관·삭제에 기존 UX 확인 단계 유지, 안내를 페이지 내 경고 형식으로 표시.
-- 조달청: 사용자 요청에 따라 확인 보류. 후보 데이터 서비스용 어댑터만 제공, 실제 승인 오퍼레이션 확인 후 연결.
+- 조달청: 물품목록정보서비스 15129417 품목 조회 적용. 승인 서비스 및 상세기능 일치 확인. 인증키 실제 호출은 사용자 확인 필요.
 
 ## 10개 시트
 기존 스키마 유지. 새 시트 불필요. BUSINESS 첫 데이터 행을 현재 사업장으로 사용하며 SETTINGS에는 flow_erp_industry_mode 키만 추가/갱신합니다. ITEMS N열과 BOM D열의 archived_at 헤더를 확인하세요. PRODUCT_CATALOG 기존 데이터는 변경하지 않습니다.
@@ -56,7 +63,7 @@ npm run dev
 - 코레일유통: https://www.data.go.kr/data/15168114/fileData.do
 - 국세청: https://www.data.go.kr/data/15081808/openapi.do
 - 소진공: https://www.data.go.kr/data/15012005/openapi.do
-- 조달청 후보(승인 명칭 미확인): https://www.data.go.kr/data/15129417/openapi.do
+- 조달청 물품목록정보서비스(승인 확인): https://www.data.go.kr/data/15129417/openapi.do
 
 ## 검증
 `npm test` — Google Sheets 모의 환경 5개 회귀 테스트 그룹 및 보고서 3개 및 학습·보관 3개 테스트.
