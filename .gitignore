@@ -23,31 +23,17 @@ dist-ssr
 *.sln
 *.sw?
 
-# Dependencies
-node_modules/
-
-# Build
-dist/
-dist-ssr/
-
-# Environment variables
+# Credentials, private data, and local exports
 .env
 .env.*
 !.env.example
-
-# Credentials
+.clasp.json
+.clasprc.json
 secrets/
 credentials.json
 service-account.json
-.clasprc.json
-.clasp.json
-
-# Local data and backup
 *.csv
 *.xlsx
 *.xls
 *.zip
 backups/
-
-# Logs
-*.log

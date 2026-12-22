@@ -1,5 +1,5 @@
 // Development-only, loopback-only API relay. Credentials never reach React.
-const ACTIONS = new Set(['items.list', 'items.create', 'items.update', 'items.delete', 'inventory.snapshot', 'movements.create','partners.create','partners.update','partners.delete','orders.create','orders.receive','orders.cancel','bom.create','bom.update','bom.delete','production.create','items.archive','items.restore','bom.archive','bom.restore','bom.revise']);
+const ACTIONS = new Set(['items.list', 'items.create', 'items.update', 'items.delete', 'inventory.snapshot', 'movements.create','partners.create','partners.update','partners.delete','orders.create','orders.receive','orders.cancel','bom.create','bom.update','bom.delete','production.create','items.archive','items.restore','bom.archive','bom.restore','bom.revise','catalog.search','items.import','settings.get','settings.save','partners.status','public.industries','public.pps']);
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
 const LOCAL_IP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 function send(res, status, result) {
@@ -39,7 +39,7 @@ export function erpMiddleware(env, fetcher = globalThis.fetch) {
       let length = 0;
       for await (const chunk of req) {
         length += chunk.length;
-        if (length > 32 * 1024) {
+        if (length > 256 * 1024) {
           return fail(res, 413, '요청이 너무 큽니다.');
         }
         chunks.push(chunk);
@@ -83,6 +83,10 @@ export function erpMiddleware(env, fetcher = globalThis.fetch) {
           boms:d.boms.map(b=>({id:b.id,product:b.product,createdAt:b.createdAt,archivedAt:b.archivedAt,parts:pick(b.parts,['item','qty'])})),
           production:pick(d.production,['id','date','bom','product','qty','status'])
         }});
+      }
+      if (['catalog.search','items.import','settings.get','settings.save','partners.status','public.industries','public.pps'].includes(body.action)) {
+        // These newly added actions return normalized, explicitly selected fields from Router.gs.
+        return send(res,200,{success:true,data:result.data});
       }
       return send(res, 200, {success:true,data:{id:String(result.data?.id || ''),name:String(result.data?.name || ''),stock:result.data?.stock}});
     } catch {

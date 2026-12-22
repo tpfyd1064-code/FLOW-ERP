@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
 const path = require('node:path');
-const names=['ITEMS','MOVEMENTS','ORDERS','PARTNERS','BOM','BOM_DETAIL','PRODUCTION'];
+const names=['ITEMS','MOVEMENTS','ORDERS','PARTNERS','BOM','BOM_DETAIL','PRODUCTION','PRODUCT_CATALOG','BUSINESS','SETTINGS'];
 const tables=Object.fromEntries(names.map((n,i)=>[n,{id:i+1,rows:[['header']]}]));
 const ss={getId:()=> 'mock-sheet'};
 function sheet(name) {
@@ -12,6 +12,7 @@ function sheet(name) {
     getLastRow:()=>t.rows.length,
     getRange:(row,col,height,width)=>({
       getValues:()=>t.rows.slice(row-1,row-1+height).map(r=>Array.from({length:width},(_,i)=>r[col-1+i]??'')),
+      getDisplayValues:()=>t.rows.slice(row-1,row-1+height).map(r=>Array.from({length:width},(_,i)=>String(r[col-1+i]??''))),
       setValues:values=>values.forEach((r,i)=>r.forEach((v,j)=>{t.rows[row-1+i][col-1+j]=v})),
     }),
     appendRow:r=>t.rows.push([...r]),
@@ -19,11 +20,13 @@ function sheet(name) {
   };
 }
 let locked=false,atomicBatches=0, failBatch=false;
+let publicReply={};
 const context={
+  UrlFetchApp:{fetch:()=>({getResponseCode:()=>200,getContentText:()=>JSON.stringify(publicReply)})},
   Date,Number,String,Math,JSON,Error,isNaN,
   getDBSheet:sheet,getDatabase:()=>ss,
   SpreadsheetApp:{flush(){}},
-  PropertiesService:{getScriptProperties:()=>({getProperty:()=> 'mock-token'})},
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>k==='PPS_LIST_OPERATION'?'getMockOperation':'mock-token'})},
   ContentService:{MimeType:{JSON:'json'},createTextOutput:t=>({setMimeType(){return this},getContent(){return t}})},
   LockService:{getScriptLock:()=>({waitLock(){assert(!locked);locked=true},releaseLock(){locked=false}})},
   Utilities:{formatDate:d=>d.toISOString().slice(0,10)},
@@ -177,3 +180,39 @@ assert.equal(call('bom.restore',{id:bom.id}).success,true);
 assert.equal(liveSnap().boms.find(x=>x.id===bom.id).archivedAt,'');
 assert.equal(locked,false);
 console.log('PASS: item archive/restore, preserved balances and history, archived transactions rejected, BOM revision atomicity, replay, prior production linkage and restore.');
+
+// V6 integration regressions (all Google/external calls mocked).
+tables.PRODUCT_CATALOG.rows.push(['0001','원두 A','1kg','','','','01234','','','','','','KORAIL_DISTRIBUTION_20260928']);
+for(let i=2;i<=30;i++)tables.PRODUCT_CATALOG.rows.push([String(i),'원두 '+i,'','','','','','','','','','','KORAIL_DISTRIBUTION_20260928']);
+let cat=call('catalog.search',{query:'원두',page:1});
+assert.equal(cat.data.total,30);assert.equal(cat.data.items.length,25);
+assert.equal(call('catalog.search',{query:'원두',page:2}).data.items.length,5);
+assert.equal(call('catalog.search',{query:'01234'}).data.items[0].id,'0001');
+const batch=[{id:'XLS-01',name:'가상 엑셀',stock:3,barcode:'000012'},{id:'XLS-02',name:'가상 엑셀2',stock:5}];
+const pre=tables.ITEMS.rows.length;
+assert.equal(call('items.import',{items:[...batch,{id:item.id,name:'중복'}]}).data.count,0);
+assert.equal(tables.ITEMS.rows.length,pre);
+failBatch=true;assert.equal(call('items.import',{items:batch}).success,false);failBatch=false;
+assert.equal(tables.ITEMS.rows.length,pre);
+assert.equal(call('items.import',{items:batch}).data.count,2);
+assert.equal(call('items.import',{items:batch}).data.count,0);
+assert.equal(tables.ITEMS.rows.length,pre+2);
+assert.equal(call('inventory.snapshot').data.items.find(x=>x.id==='XLS-01').barcode,'000012');
+assert.equal(call('items.create',{id:'CAT-01',name:'카탈로그 참고',dataSource:'KORAIL_DISTRIBUTION_20260928'}).success,true);
+assert.equal(call('inventory.snapshot').data.items.find(x=>x.id==='CAT-01').dataSource,'KORAIL_DISTRIBUTION_20260928');
+assert.equal(call('settings.get').data.industry,'retail');
+const setting={businessName:'가상 사업장',industry:'manufacturing',industryCode:'C',industryName:'제조'};
+assert.equal(call('settings.save',setting).data.industry,'manufacturing');
+assert.equal(call('settings.get').data.businessName,setting.businessName);
+assert.equal(call('settings.save',{...setting,industry:'food'}).data.industry,'food');
+assert.equal(tables.BUSINESS.rows.length,2);assert.equal(tables.SETTINGS.rows.length,2);
+assert.equal(call('settings.save',{...setting,industry:'toString'}).success,false);
+publicReply={status_code:'OK',data:[{b_no:partner.businessNumber,b_stt_cd:'01',tax_type:'일반과세자'}]};
+assert.equal(call('partners.status',{id:partner.id}).data.status,'계속사업자');
+assert.equal(call('inventory.snapshot').data.partners.find(p=>p.id===partner.id).businessStatus,'계속사업자');
+publicReply={status_code:'ERROR'};assert.equal(call('partners.status',{id:partner.id}).success,false);
+publicReply={header:{resultCode:'00'},body:[{indsLclsCd:'I2',indsLclsNm:'음식'}]};
+assert.deepEqual(call('public.industries',{}).data,[{code:'I2',name:'음식'}]);
+publicReply={response:{header:{resultCode:'00'},body:{totalCount:1,items:[{prdctIdntNo:'123',krnPrdctNm:'가상 조달 물품'}]}}};
+assert.equal(call('public.pps',{query:'물품'}).data.items[0].id,'PPS-123');
+console.log('PASS: catalog pagination & leading zero, import atomicity/duplicate/failed batch, source, persisted settings, NTS/SBIZ/PPS mock mapping.');

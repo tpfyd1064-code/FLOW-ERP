@@ -1,4 +1,4 @@
-// FLOW ERP V5.1 — keep Code.gs, Database.gs, Catalog.gs and PublicAPI.gs unchanged.
+// FLOW ERP V6.0 — keep Code.gs, Database.gs, Catalog.gs and PublicAPI.gs unchanged.
 // Enable the advanced Google Sheets API service (identifier: Sheets).
 function setupErpToken() {
   const props = PropertiesService.getScriptProperties();
@@ -9,7 +9,7 @@ function setupErpToken() {
 }
 
 function doGet() {
-  return erpJson({success:true,message:"FLOW ERP API Server",version:"5.1"});
+  return erpJson({success:true,message:"FLOW ERP API Server",version:"6.0"});
 }
 
 function erpJson(result) {
@@ -29,6 +29,13 @@ function doPost(e) {
     const d = req.data || {};
     let result;
     switch(req.action) {
+      case "catalog.search": result = erpCatalog_(d); break;
+      case "items.import": result = erpLocked_(() => erpImport_(d)); break;
+      case "settings.get": result = erpLocked_(erpSettings_); break;
+      case "settings.save": result = erpLocked_(() => erpSaveSettings_(d)); break;
+      case "partners.status": result = erpCheckPartner_(d); break;
+      case "public.industries": result = erpIndustries_(); break;
+      case "public.pps": result = erpPps_(d); break;
       case "items.list": result = erpLocked_(erpGetItems); break;
       case "inventory.snapshot": result = erpLocked_(erpSnapshot_); break;
       case "items.create": result = erpLocked_(() => erpCreateItem(d)); break;
@@ -120,7 +127,7 @@ function erpCreateItem(d) {
   const table=erpRows_("ITEMS",14);
   if (table.rows.some(r=>String(r.v[0])===x.id)) throw new Error("이미 등록된 품목코드입니다.");
   table.sheet.appendRow([x.id,x.name,x.category,x.barcode,x.specification,x.unit,
-    stock,x.min,x.cost,x.salePrice,x.location,"직접 등록",new Date()]);
+    stock,x.min,x.cost,x.salePrice,x.location,erpSource_(d.dataSource),new Date()]);
   SpreadsheetApp.flush();
   return {id:x.id,name:x.name};
 }
@@ -519,4 +526,103 @@ function erpReviseBom_(d){
     erpAppend_(detail.sheet,x.parts.map(p=>[x.id,p.item,p.qty]))
   ]);
   return {id:x.id};
+}
+
+// V6: Catalog is a reference, never a stock ledger.
+function erpSource_(value) {
+  const source=String(value||"직접 등록");
+  return ["직접 등록","엑셀 가져오기","KORAIL_DISTRIBUTION_20260928","PPS"].includes(source)?source:"직접 등록";
+}
+function erpCatalog_(d){
+  const query=erpText_(d.query,"검색어",true,100).toLowerCase();
+  const page=Math.max(1,Math.min(10000,Math.floor(Number(d.page)||1)));
+  const sheet=getDBSheet("PRODUCT_CATALOG"),last=sheet.getLastRow(), size=25;
+  const rows=last<2?[]:sheet.getRange(2,1,last-1,7).getDisplayValues();
+  let total=0,items=[];
+  for(const r of rows){
+    if(!r[0]||!r[1]||![r[0],r[1],r[2],r[6]].some(v=>String(v).toLowerCase().includes(query)))continue;
+    if(total>=(page-1)*size&&items.length<size)items.push({id:r[0],name:r[1],specification:r[2],barcode:r[6],unit:"개",dataSource:"KORAIL_DISTRIBUTION_20260928"});
+    total++;
+  }
+  return {items,total,page,size};
+}
+// All or nothing. Duplicate SKU never overwrites; advise a fresh preview after a timeout.
+function erpImport_(d){
+  if(!Array.isArray(d.items)||!d.items.length||d.items.length>200)throw Error("한 번에 1~200개 품목을 등록하세요.");
+  const table=erpRows_("ITEMS",14),seen=new Set(table.rows.map(r=>String(r.v[0]))),rows=[],errors=[];
+  d.items.forEach((item,index)=>{
+    try{
+      const x=erpItemInput_(item),stock=erpRound_(erpNumber_(item.stock,"초기 재고",false));
+      if(seen.has(x.id))throw Error("중복 품목코드: "+x.id);
+      seen.add(x.id);
+      rows.push([x.id,x.name,x.category,x.barcode,x.specification,x.unit,stock,x.min,x.cost,x.salePrice,x.location,"엑셀 가져오기",erpArchiveTime_(),""]);
+    }catch(e){errors.push({row:index+2,message:e.message});}
+  });
+  if(errors.length)return {count:0,errors};
+  erpBatch_([erpAppend_(table.sheet,rows)]);
+  return {count:rows.length,errors:[]};
+}
+const ERP_INDUSTRIES_={retail:"도소매 · 유통",food:"음식점 · 카페",manufacturing:"제조 · 가공",service:"서비스 · 기타"};
+function erpSettings_(){
+  const b=erpRows_("BUSINESS",4).rows[0]?.v||[], settings=erpRows_("SETTINGS",2).rows;
+  const get=k=>String(settings.find(r=>String(r.v[0])===k)?.v[1]||"");
+  const mode=get("flow_erp_industry_mode");
+  return {businessName:String(b[1]||""),industryCode:String(b[2]||""),industryName:String(b[3]||""),industry:ERP_INDUSTRIES_[mode]?mode:"retail"};
+}
+function erpSaveSettings_(d){
+  const name=erpText_(d.businessName,"사업장명",true,200),industry=erpText_(d.industry,"업종",true,30);
+  if(!Object.prototype.hasOwnProperty.call(ERP_INDUSTRIES_,industry))throw Error("업종 설정을 확인하세요.");
+  const code=erpText_(d.industryCode,"공공 업종코드",false,30),label=erpText_(d.industryName,"공공 업종명",false,100);
+  const b=erpRows_("BUSINESS",4),s=erpRows_("SETTINGS",2),row=b.rows[0],setting=s.rows.find(r=>r.v[0]==="flow_erp_industry_mode");
+  const values=[name,code,label];
+  erpBatch_([row?erpUpdate_(b.sheet,row.row,2,values):erpAppend_(b.sheet,[["BUS-001",...values]]),setting?erpUpdate_(s.sheet,setting.row,2,[industry]):erpAppend_(s.sheet,[["flow_erp_industry_mode",industry]])]);
+  return erpSettings_();
+}
+function erpPublicJson_(keyName,base,params,post){
+  const key=PropertiesService.getScriptProperties().getProperty(keyName);
+  if(!key)throw Error(keyName+" 미등록 · Apps Script 스크립트 속성을 확인하세요.");
+  let raw=key;try{raw=decodeURIComponent(key)}catch(_){}
+  let url=base+"?"+Object.entries({...params,serviceKey:raw}).map(([k,v])=>encodeURIComponent(k)+"="+encodeURIComponent(v)).join("&");
+  let response;
+  try{response=UrlFetchApp.fetch(url,post?{method:"post",contentType:"application/json",payload:JSON.stringify(post),muteHttpExceptions:true}:{muteHttpExceptions:true})}
+  catch(_){throw Error("공공데이터 연결 실패 · 잠시 후 다시 시도하세요.");}
+  if(response.getResponseCode()!==200)throw Error("공공데이터 응답 오류 (HTTP "+response.getResponseCode()+") · 인증/승인 상태를 확인하세요.");
+  try{return JSON.parse(response.getContentText())}catch(_){throw Error("공공데이터 JSON 응답이 아닙니다. 서비스 승인 및 명세를 확인하세요.");}
+}
+function erpCheckPartner_(d){
+  const id=erpText_(d.id,"거래처코드",true,100);
+  const before=erpLocked_(()=>erpRows_("PARTNERS",9).rows.find(r=>String(r.v[0])===id));
+  if(!before)throw Error("거래처를 찾을 수 없습니다.");
+  const no=String(before.v[2]).replace(/[-\s]/g,"");
+  if(!/^\d{10}$/.test(no))throw Error("사업자번호 10자리를 먼저 등록하세요.");
+  const json=erpPublicJson_("NTS_API_KEY","https://api.odcloud.kr/api/nts-businessman/v1/status",{}, {b_no:[no]});
+  const row=json.data?.find(r=>String(r.b_no)===no);
+  if(json.status_code!=="OK"||!row)throw Error("국세청 상태 조회 실패 · 기존 상태는 변경하지 않았습니다.");
+  const status=({"01":"계속사업자","02":"휴업자","03":"폐업자"})[row.b_stt_cd]||(!row.b_stt_cd&&String(row.tax_type).includes("등록되지")?"미등록":"미확인");
+  return erpLocked_(()=>{
+    const table=erpRows_("PARTNERS",9),found=table.rows.find(r=>String(r.v[0])===id);
+    if(!found||String(found.v[2]).replace(/[-\s]/g,"")!==no)throw Error("조회 중 거래처 번호가 변경되었습니다. 다시 조회하세요.");
+    if(status!=="미확인")erpBatch_([erpUpdate_(table.sheet,found.row,9,[status])]);
+    return {id,status,taxType:String(row.tax_type||"")};
+  });
+}
+function erpIndustries_(){
+  const json=erpPublicJson_("SBIZ_API_KEY","https://apis.data.go.kr/B553077/api/open/sdsc2/largeUpjongList",{type:"json"});
+  const root=json.response||json,body=root.body;
+  if(!["00","0"].includes(String(root.header?.resultCode)))throw Error("소진공 업종 조회 실패 · API 승인을 확인하세요.");
+  const list=Array.isArray(body)?body:body?.items?.item||body?.items;
+  if(!Array.isArray(list))throw Error("소진공 응답 형식 확인 필요");
+  return list.filter(x=>x.indsLclsCd&&x.indsLclsNm).map(x=>({code:String(x.indsLclsCd),name:String(x.indsLclsNm)}));
+}
+function erpPps_(d){
+  const query=erpText_(d.query,"검색어",true,100),page=Math.max(1,Math.min(10000,Math.floor(Number(d.page)||1)));
+  // Exact operation must match the approved service in data.go.kr; no arbitrary URL.
+  const op=PropertiesService.getScriptProperties().getProperty("PPS_LIST_OPERATION");
+  if(!op||!/^get[A-Za-z0-9_]{1,80}$/.test(op))throw Error("조달청 승인 서비스의 품목 목록 오퍼레이션명을 PPS_LIST_OPERATION 속성에 설정하세요.");
+  const json=erpPublicJson_("PPS_API_KEY","https://apis.data.go.kr/1230000/ao/ThngListInfoService02/"+op,{type:"json",pageNo:page,numOfRows:25,krnPrdctNm:query});
+  const root=json.response||json;
+  if(!["00","0"].includes(String(root.header?.resultCode)))throw Error("조달청 품목 조회 실패 · 승인 서비스와 오퍼레이션명을 확인하세요.");
+  const list=root.body?.items?.item||root.body?.items||[];
+  if(!Array.isArray(list)&&typeof list!=="object")throw Error("조달청 응답 형식 확인 필요");
+  return {page,size:25,total:Number(root.body?.totalCount)||0,items:(Array.isArray(list)?list:[list]).filter(x=>x.prdctIdntNo&&(x.krnPrdctNm||x.prdctClsfcNoNm)).map(x=>({id:"PPS-"+x.prdctIdntNo,name:String(x.krnPrdctNm||x.prdctClsfcNoNm),specification:"",barcode:"",unit:"개",dataSource:"PPS"}))};
 }
