@@ -41,3 +41,38 @@ test('existing pending order may be received even when item is archived',()=>{
  assert.equal(data.orders[0].status,'입고완료');
  assert.throws(()=>receive(data,'PO-001'),/이미 처리/);
 });
+
+import {units,visibleUnits,unitDone,firstAction,nextAction,progress} from '../src/training.js';
+import {guideSteps,expectedModal} from '../src/guide.js';
+test('seven units cover all eleven existing actions; retail hides only production',()=>{
+ assert.equal(units.length,7);
+ assert.equal(visibleUnits(false).length,6);
+ assert.deepEqual(units.flatMap(u=>u.actions).sort(),lessons.map(l=>l.id).sort());
+ assert.deepEqual(progress(visibleUnits(false),['item','production']),{done:1,total:6});
+ const unit=units.find(u=>u.id==='movements');
+ assert.equal(unitDone(unit,['in']),false);
+ assert.equal(firstAction(unit,['in']),'out');
+ assert.equal(firstAction(unit,['in','out']),'in');
+ assert.equal(nextAction(unit,'in'),'out');
+ assert.equal(nextAction(unit,'out'),null);
+});
+test('all actions have a real control guide and expected modal sequence',()=>{
+ for(const l of lessons){
+  const steps=guideSteps(l.id,null,false);
+  assert.ok(steps.length>0,l.id);
+  assert.ok(steps.every(x=>x.selector&&x.title&&x.text),l.id);
+  if(expectedModal[l.id]){
+   assert.equal(guideSteps(l.id,'다른 화면',false).length,0);
+   assert.equal(guideSteps(l.id,expectedModal[l.id],false).at(-1).selector,'[data-tour="modal-submit"]');
+  }
+ }
+ assert.equal(guideSteps('import',null,true)[0].selector,'[data-tour="import-submit"]');
+ assert.equal(guideSteps('report',null,false).at(-1).selector,'[data-tour="report-confirm"]');
+});
+test('replaying a completed action requires another successful mutation',()=>{
+ const old=seed();old.training=['item'];const copy=structuredClone(old);
+ assert.deepEqual(completedActions({...old,training:[]},copy),[]);
+ copy.items.push({id:'EDU-REPLAY',stock:0});
+ assert.deepEqual(completedActions({...old,training:[]},copy),['item']);
+ assert.deepEqual(completedActions(old,copy),['item']);
+});

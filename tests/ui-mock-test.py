@@ -104,7 +104,11 @@ with sync_playwright() as p:
  page.locator('input[name=id]').fill('EDU-001')
  page.locator('input[name=name]').fill('실습 테스트')
  page.get_by_role('dialog').get_by_role('button',name='저장',exact=True).click()
- expect(page.get_by_role('button',name='다음 실습',exact=True)).to_be_visible()
+ expect(page.get_by_role('button',name='다음 단원',exact=True)).to_be_visible()
+ expect(page.get_by_role('region',name='단계별 실습 안내')).to_have_count(0)
+ page.get_by_role('button',name='다음 단원',exact=True).click()
+ expect(page.get_by_role('region',name='단계별 실습 안내')).to_be_visible()
+ page.get_by_role('region',name='단계별 실습 안내').get_by_role('button',name='안내 종료').click()
  assert len(calls)==n_calls
 
  page.get_by_role('button',name='재고 보고서',exact=True).click()

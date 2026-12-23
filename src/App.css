@@ -35,3 +35,23 @@ aside{padding-bottom:16px}.sidefoot{padding-top:14px;margin-top:auto}.nav .nav-c
 @media(max-width:760px){.training-hero{flex-direction:column;align-items:stretch}.training-progress{width:100%}.training-hero h1{font-size:24px}.lesson-row{padding:13px 12px;gap:9px}.lesson-copy small{font-size:12px}.training-global{flex-wrap:wrap}.training-list .card-head{flex-wrap:wrap}.training-hero .actions{flex-wrap:wrap}.nav{padding:9px 12px}.sidebar-training{margin-bottom:5px}}
 
 .host-login{min-height:100dvh;display:grid;place-items:center;padding:24px;background:#f4f6fa}.host-login-card{width:min(100%,420px);padding:32px;box-shadow:0 12px 45px #14243d12}.host-brand{display:flex;align-items:center;gap:12px;font-size:24px;font-weight:800;color:#14243d;margin-bottom:28px}.host-brand small{display:block;font-size:10px;letter-spacing:1px;color:#6b7a91}.host-login-card h1{font-size:25px;margin:0 0 8px}.host-login-card .sub{margin-bottom:24px}.host-login-submit{width:100%;margin-top:12px}
+
+/* V8.1 — contextual guide, only mounted in local learning mode */
+.tour-target{outline:3px solid #3569e7!important;outline-offset:4px!important;box-shadow:0 0 0 7px #3264e32a!important;scroll-margin:30px}
+.guided-popover{position:fixed;z-index:10020;width:min(320px,calc(100vw - 24px));max-height:calc(100dvh - 24px);padding:16px;border-radius:12px;background:#14243d;color:#f8faff;border:1px solid #5e85e7;box-shadow:0 8px 30px #0c1b3b55;font-family:inherit;line-height:1.5;overflow:visible}
+.guided-popover::before{content:"";position:absolute;width:0;height:0;border:10px solid transparent;pointer-events:none}
+.guide-bottom::before{top:-20px;left:calc(var(--guide-arrow) - 10px);border-bottom-color:#14243d}
+.guide-top::before{bottom:-20px;left:calc(var(--guide-arrow) - 10px);border-top-color:#14243d}
+.guide-left::before{right:-20px;top:calc(var(--guide-arrow) - 10px);border-left-color:#14243d}
+.guide-right::before{left:-20px;top:calc(var(--guide-arrow) - 10px);border-right-color:#14243d}
+.guided-popover .guide-header{display:flex;justify-content:space-between;align-items:center;color:#a8c4ff;font-size:12px;font-weight:700}
+.guided-popover .guide-close{border:0;background:transparent;color:white;font-size:22px;line-height:1;padding:3px 5px}
+.guided-popover h3{font-size:17px;margin:7px 0;color:white}
+.guided-popover p{margin:6px 0 14px;font-size:13px;color:#e1eaf8}
+.guided-popover .guide-missing{color:#fed6a0}
+.guide-footer{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:#b5caff}
+.guide-btn{background:#416ad8;color:white;border:1px solid #6b91f2;border-radius:6px;padding:6px 10px;font-size:12px;font-weight:700}
+.guide-btn.secondary{background:transparent;border-color:#60718c;color:#e1eaf8}
+.training-success{border-color:#9bd8b4;background:#eefaf2}
+@media(min-width:761px) and (min-height:700px){dialog:has(.guided-popover){overflow:visible}}
+@media(max-width:600px){.guided-popover{width:min(270px,calc(100vw - 24px));padding:12px}.guided-popover p{margin:4px 0 8px;font-size:12px} .guide-footer{gap:4px}}

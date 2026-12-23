@@ -27,3 +27,18 @@ export function completedActions(before,after,kind){
  if(after.items.some(p=>!p.archivedAt&&oldItems.get(p.id)?.archivedAt))actions.push('restore');
  return [...new Set([...(before.training||[]),...actions])];
 }
+
+export const units=[
+ {id:'items',title:'품목 등록',description:'재고 관리의 기준이 되는 품목을 등록합니다.',actions:['item']},
+ {id:'partners',title:'거래처 등록',description:'매입·매출 거래처를 등록합니다.',actions:['partner']},
+ {id:'movements',title:'입고 · 출고 처리',description:'입출고에 따른 재고 수량 변화를 확인합니다.',actions:['in','out']},
+ {id:'orders',title:'발주 · 입고 완료',description:'주문부터 실제 입고까지 구매 업무를 연습합니다.',actions:['order','receive']},
+ {id:'archive',title:'보관 · 복원',description:'업무 이력을 유지하며 품목을 보관하고 복원합니다.',actions:['archive','restore']},
+ {id:'production',title:'BOM 생산관리',description:'원재료 소요량 계산과 완제품 생산을 확인합니다.',actions:['production'],advanced:true,requiresBom:true},
+ {id:'data',title:'엑셀 가져오기 · 재고 보고서',description:'여러 품목을 등록하고 재고 보고서를 확인합니다.',actions:['import','report'],advanced:true},
+];
+export const visibleUnits=bom=>units.filter(u=>!u.requiresBom||bom);
+export const unitDone=(u,completed)=>u.actions.every(a=>completed.includes(a));
+export const firstAction=(u,completed)=>u.actions.find(a=>!completed.includes(a))||u.actions[0];
+export const nextAction=(u,action)=>u.actions[u.actions.indexOf(action)+1]||null;
+export const progress=(available,completed)=>({done:available.filter(u=>unitDone(u,completed)).length,total:available.length});
